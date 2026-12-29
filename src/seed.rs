@@ -1,6 +1,7 @@
 //! Startdaten: Rechte, die Systemrollen „Admin“ und „User“ und – nur wenn es keinen Admin gibt – das
 //! Administratorkonto aus der `.env`. Entspricht `seed.js` des großen Boards, ohne die abgewählten Funktionen.
 
+use serde_json::{Value, json};
 use sqlx::{PgConnection, PgPool};
 
 use crate::{config::Admin, security, settings};
@@ -8,26 +9,26 @@ use crate::{config::Admin, security, settings};
 const CRUD: &[&str] = &["read", "create", "update", "delete"];
 const CRUD_EXPORT: &[&str] = &["read", "create", "update", "delete", "export"];
 
-const CATALOG: &[(&str, &[&str])] = &[
-    ("user", CRUD_EXPORT),
-    ("role", CRUD),
-    ("group", CRUD),
-    ("team", CRUD),
-    ("budget", CRUD_EXPORT),
-    ("transaction", CRUD_EXPORT),
-    ("recurring", CRUD),
-    ("calendar", CRUD),
-    ("person", CRUD_EXPORT),
-    // Rechte der Personenakten (heißen im großen Board wie die Akten)
-    ("casefile", CRUD),
-    ("property", CRUD),
-    ("vehicle", CRUD),
-    ("key", &["read", "create", "update", "delete", "assign"]),
-    ("license", CRUD),
-    ("fleet", CRUD),
-    ("audit", &["read", "export"]),
-    ("settings", &["read", "update"]),
-    ("backup", &["read", "create", "delete"]),
+/// Bereich, Beschriftung in der Rechte-Matrix, Aktionen
+const CATALOG: &[(&str, &str, &[&str])] = &[
+    ("user", "Benutzer", CRUD_EXPORT),
+    ("role", "Rollen", CRUD),
+    ("group", "Gruppen", CRUD),
+    ("team", "Organisationen", CRUD),
+    ("budget", "Konten", CRUD_EXPORT),
+    ("transaction", "Transaktionen", CRUD_EXPORT),
+    ("recurring", "Daueraufträge", CRUD),
+    ("calendar", "Kalender", CRUD),
+    ("person", "Personen", CRUD_EXPORT),
+    ("casefile", "Personenakten", CRUD),
+    ("property", "Häuser", CRUD),
+    ("vehicle", "Fahrzeuge", CRUD),
+    ("key", "Schlüssel", &["read", "create", "update", "delete", "assign"]),
+    ("license", "Lizenzen", CRUD),
+    ("fleet", "Fuhrpark", CRUD),
+    ("audit", "Audit-Log", &["read", "export"]),
+    ("settings", "Einstellungen", &["read", "update"]),
+    ("backup", "Backups", &["read", "create", "delete"]),
 ];
 
 const ADMIN_ONLY: &[&str] = &["admin", "user", "role", "group", "audit", "settings", "backup"];
@@ -35,10 +36,20 @@ const ADMIN_ONLY: &[&str] = &["admin", "user", "role", "group", "audit", "settin
 fn permissions() -> Vec<String> {
     let mut list: Vec<String> = CATALOG
         .iter()
-        .flat_map(|(resource, actions)| actions.iter().map(move |a| format!("{resource}:{a}")))
+        .flat_map(|(resource, _, actions)| actions.iter().map(move |a| format!("{resource}:{a}")))
         .collect();
     list.push("admin:access".into());
     list
+}
+
+/// Für die Rechte-Matrix; `admin_only`-Rechte wirken nur zusammen mit dem Admin-Zugang.
+pub fn catalog() -> Value {
+    CATALOG
+        .iter()
+        .map(|(resource, label, actions)| {
+            json!({ "resource": resource, "label": label, "actions": actions, "admin_only": ADMIN_ONLY.contains(resource) })
+        })
+        .collect()
 }
 
 async fn sync_role(db: &mut PgConnection, name: &str, description: &str, keys: &[String], default: bool) -> sqlx::Result<()> {

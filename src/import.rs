@@ -223,7 +223,7 @@ fn read_csv(text: &str, headers: &[(&'static str, &[&str])]) -> anyhow::Result<T
     Ok(Table { rows, ignored })
 }
 
-fn valid_email(email: &str) -> bool {
+pub fn valid_email(email: &str) -> bool {
     let Some((local, domain)) = email.split_once('@') else { return false };
     !local.is_empty()
         && !email.chars().any(char::is_whitespace)
@@ -427,14 +427,19 @@ async fn users_csv(db: &mut PgConnection, text: &str, report: &mut Report) -> an
             report.note(format!("Zeile {}: {message}", row.line));
             continue;
         }
-        let done = sqlx::query("INSERT INTO users (name, email, status) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING")
-            .bind(name)
-            .bind(&email)
-            .bind(status)
-            .execute(&mut *db)
-            .await?;
+        // Neue Konten bekommen wie in der Administration die Standardrolle; vorhandene bleiben unverändert
+        let created: i64 = sqlx::query_scalar(
+            "WITH new AS (INSERT INTO users (name, email, status) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING RETURNING id), \
+             role AS (INSERT INTO user_roles (user_id, role_id) SELECT new.id, r.id FROM new, roles r WHERE r.is_default) \
+             SELECT count(*) FROM new",
+        )
+        .bind(name)
+        .bind(&email)
+        .bind(status)
+        .fetch_one(&mut *db)
+        .await?;
         let counts = report.section(section);
-        if done.rows_affected() == 0 { counts.skipped += 1 } else { counts.created += 1 }
+        if created == 0 { counts.skipped += 1 } else { counts.created += 1 }
     }
     Ok(())
 }

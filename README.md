@@ -1,7 +1,7 @@
 # RP-Management-Board Lite
 
 Schlanke Variante des RP-Management-Boards: Rust (Axum, SQLx) und PostgreSQL 16.
-Stand: Anmeldung im Design V4 (Passwort, 2FA, Sitzungen), Rollen aus dem großen Board und Import. Noch keine Oberfläche für die Daten.
+Stand: Anmeldung im Design V4 (Passwort, 2FA, Sitzungen), Verwaltung von Benutzern, Rollen und Gruppen, Import. Noch keine Oberfläche für die übrigen Daten.
 
 ## Start
 
@@ -24,6 +24,19 @@ Danach: <http://localhost:8089> (Status: `/ready`)
 - **Noch nicht gebaut:** 2FA einrichten, Passwort vergessen, Einladungen, Registrierung, Profil. Auch „2FA ist
   Pflicht“ aus dem großen Board wird deshalb noch nicht erzwungen.
 
+## Administration
+
+Sichtbar für Konten mit der Rolle „Admin“ (auch über eine Gruppe), unter „Administration“:
+
+- **Benutzer:** anlegen (mit Passwort), bearbeiten, sperren, Zugangsablauf, 2FA zurücksetzen, abmelden, löschen,
+  CSV-Export. Löschen deaktiviert das Konto und macht die E-Mail-Adresse frei, die Daten bleiben.
+- **Rollen und Rechte:** eigene Rollen mit Rechte-Matrix und Standardrolle. Die Systemrollen „Admin“ und „User“ sind
+  fest. Rechte für Benutzer, Rollen, Gruppen, Audit, Einstellungen und Backups wirken nur zusammen mit „Admin“.
+- **Gruppen:** Mitglieder und Rollen. Die E-Mail-Domain wirkt erst, sobald es die Registrierung gibt.
+
+Der letzte aktive Admin ohne Ablaufdatum (mit direkt zugewiesener Rolle) lässt sich nicht sperren, befristen, herabstufen
+oder löschen.
+
 ## Umzug aus dem großen Board
 
 Übernimmt alle Daten der Funktionen aus `FUNKTIONEN.md`, mit denselben IDs, Tabellen und Spalten.
@@ -38,7 +51,8 @@ sind sie erst sichtbar, wenn die jeweilige Seite gebaut ist.
    ```
 2. In eine **neue** Lite-Installation, erst prüfen, dann mit `--apply` übernehmen. Der Administrator aus der `.env`
    wird dabei ersetzt (auch wenn du dich mit ihm schon angemeldet hast); danach gilt das Konto aus dem großen Board.
-   Sobald in Lite weitere Konten, Personen oder Daten angelegt sind, wird der Umzug abgelehnt.
+   Sobald in Lite weitere Konten, Rollen, Gruppen, Personen oder Daten angelegt sind, wird der Umzug abgelehnt
+   (auch gelöschte Konten zählen).
    ```sh
    docker compose exec -T api rp-board-lite import board < export/daten.tsv
    docker compose exec -T api rp-board-lite import board --apply < export/daten.tsv
@@ -59,6 +73,15 @@ Die Datenbank wird ganz oder gar nicht übernommen; ein Fehler in einer Zeile br
 
 Protokoll und Benachrichtigungen kommen vollständig mit, auch Einträge zu abgewählten Funktionen.
 
+### Lite zurücksetzen (vor dem Umzug, nach dem Ausprobieren)
+
+**Löscht alle Daten und Dateien von Lite unwiderruflich.** Die `.env` und das große Board bleiben unberührt. Im Ordner
+von Lite ausführen:
+
+```sh
+docker compose down -v && docker compose up -d
+```
+
 ## Einzelne Listen importieren
 
 ```sh
@@ -67,14 +90,14 @@ docker compose exec -T api rp-board-lite import personen --apply < personen.csv 
 ```
 
 `personen` (CSV aus den Personenakten) legt an bzw. ändert über die ID; ohne ID werden vorhandene Namen
-übersprungen. `benutzer` (CSV aus dem User-Management) legt Konten **ohne Passwort** an.
+übersprungen. `benutzer` (CSV aus dem User-Management) legt Konten **ohne Passwort** mit der Standardrolle an; ein Admin setzt es unter „Benutzer“.
 Vor einem Umzug nicht benutzen: Der Umzug braucht eine neue Installation.
 
 Eine Upload-Seite folgt mit der Administration.
 
 ## Messen
 
-`node scripts/messen.mjs rp-board-lite-api:0.3.0` misst den laufenden Stack (startet dabei die App mehrmals neu).
+`node scripts/messen.mjs rp-board-lite-api:0.4.0` misst den laufenden Stack (startet dabei die App mehrmals neu).
 
 Grundgerüst am 2026-12-29 auf demselben Rechner, ohne Komprimierung, 64 gleichzeitige Verbindungen:
 

@@ -1,6 +1,7 @@
 //! Anmeldung, 2FA, Sitzungen und „wer bin ich“. Ablauf und Adressen wie im großen Board (`routes/auth.js`).
 
 use std::{
+    borrow::Cow,
     collections::HashMap,
     net::{IpAddr, SocketAddr},
     sync::{Arc, Mutex},
@@ -10,7 +11,7 @@ use std::{
 use axum::{
     Json, Router,
     extract::{ConnectInfo, FromRequestParts, State, rejection::JsonRejection},
-    http::{HeaderMap, StatusCode, header, request::Parts},
+    http::{HeaderMap, Method, StatusCode, header, request::Parts},
     response::{AppendHeaders, IntoResponse, Response},
     routing::{get, post},
 };
@@ -50,7 +51,7 @@ impl AppState {
         }
         entry.1 += 1;
         if entry.1 > 10 {
-            return Err(ApiError(StatusCode::TOO_MANY_REQUESTS, "rate_limited", "Zu viele Versuche – bitte eine Minute warten"));
+            return Err(ApiError::new(StatusCode::TOO_MANY_REQUESTS, "rate_limited", "Zu viele Versuche – bitte eine Minute warten"));
         }
         Ok(())
     }
@@ -58,7 +59,17 @@ impl AppState {
 
 /* ---------- Fehler ---------- */
 
-pub struct ApiError(pub StatusCode, pub &'static str, pub &'static str);
+pub struct ApiError(StatusCode, &'static str, Cow<'static, str>);
+
+impl ApiError {
+    pub fn new(status: StatusCode, code: &'static str, message: impl Into<Cow<'static, str>>) -> Self {
+        Self(status, code, message.into())
+    }
+
+    const fn fixed(status: StatusCode, code: &'static str, message: &'static str) -> Self {
+        Self(status, code, Cow::Borrowed(message))
+    }
+}
 
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
@@ -68,12 +79,19 @@ impl IntoResponse for ApiError {
 
 fn internal(err: impl std::fmt::Display) -> ApiError {
     eprintln!("Serverfehler: {err}");
-    ApiError(StatusCode::INTERNAL_SERVER_ERROR, "internal", "Interner Fehler")
+    ApiError::new(StatusCode::INTERNAL_SERVER_ERROR, "internal", "Interner Fehler")
 }
 
 impl From<sqlx::Error> for ApiError {
     fn from(err: sqlx::Error) -> Self {
-        internal(err)
+        // Fehler, die aus der Eingabe folgen, als verständliche Meldung statt als Serverfehler
+        let message = match err.as_database_error().and_then(|e| e.code()).as_deref() {
+            Some("23505") => "Das gibt es schon (E-Mail-Adresse oder Name ist vergeben)",
+            Some("23503") => "Die ausgewählte Rolle, Gruppe oder der Benutzer existiert nicht mehr",
+            Some("22007" | "22008") => "Ungültiges Datum",
+            _ => return internal(err),
+        };
+        Self::new(StatusCode::BAD_REQUEST, "invalid_request", message)
     }
 }
 
@@ -83,15 +101,15 @@ impl From<anyhow::Error> for ApiError {
     }
 }
 
-const BAD_CREDENTIALS: ApiError = ApiError(StatusCode::UNAUTHORIZED, "invalid_credentials", "E-Mail oder Passwort falsch");
-const NO_SESSION: ApiError = ApiError(StatusCode::UNAUTHORIZED, "no_session", "Sitzung ungültig");
-const UNAUTHENTICATED: ApiError = ApiError(StatusCode::UNAUTHORIZED, "token_expired", "Sitzung abgelaufen");
+const BAD_CREDENTIALS: ApiError = ApiError::fixed(StatusCode::UNAUTHORIZED, "invalid_credentials", "E-Mail oder Passwort falsch");
+const NO_SESSION: ApiError = ApiError::fixed(StatusCode::UNAUTHORIZED, "no_session", "Sitzung ungültig");
+const UNAUTHENTICATED: ApiError = ApiError::fixed(StatusCode::UNAUTHORIZED, "token_expired", "Sitzung abgelaufen");
 
 /* ---------- Angaben zur Anfrage ---------- */
 
 /// Adresse und Browser des Besuchers.
 pub struct Client {
-    ip: IpAddr,
+    pub ip: IpAddr,
     agent: String,
 }
 
@@ -130,17 +148,17 @@ fn set_cookie(config: &Config, value: &str, max_age: i64) -> String {
     format!("{COOKIE}={value}; Path=/api/auth; HttpOnly; SameSite=Strict; Max-Age={max_age}{secure}")
 }
 
-type Body = Result<Json<Value>, JsonRejection>;
+pub type Body = Result<Json<Value>, JsonRejection>;
 
 fn field<'a>(body: &'a Value, name: &str, max: usize) -> Result<&'a str, ApiError> {
     body.get(name)
         .and_then(Value::as_str)
         .filter(|v| !v.is_empty() && v.len() <= max)
-        .ok_or(ApiError(StatusCode::BAD_REQUEST, "invalid_request", "Eingabe unvollständig"))
+        .ok_or(ApiError::new(StatusCode::BAD_REQUEST, "invalid_request", "Eingabe unvollständig"))
 }
 
-fn body(body: Body) -> Result<Value, ApiError> {
-    body.map(|Json(v)| v).map_err(|_| ApiError(StatusCode::BAD_REQUEST, "invalid_request", "Ungültige Anfrage"))
+pub fn body(body: Body) -> Result<Value, ApiError> {
+    body.map(|Json(v)| v).map_err(|_| ApiError::new(StatusCode::BAD_REQUEST, "invalid_request", "Ungültige Anfrage"))
 }
 
 /* ---------- Konto und Sitzung ---------- */
@@ -252,7 +270,7 @@ pub fn routes() -> Router<AppState> {
         .route("/auth/refresh", post(refresh))
         .route("/auth/logout", post(logout))
         .route("/me", get(me))
-        .fallback(async || ApiError(StatusCode::NOT_FOUND, "not_found", "Nicht gefunden"))
+        .fallback(async || ApiError::new(StatusCode::NOT_FOUND, "not_found", "Nicht gefunden"))
 }
 
 async fn public_config(State(state): State<AppState>) -> Result<Json<Value>, ApiError> {
@@ -281,17 +299,17 @@ async fn login(State(state): State<AppState>, client: Client, payload: Body) -> 
         return Err(BAD_CREDENTIALS);
     };
     if user.locked {
-        return Err(ApiError(StatusCode::LOCKED, "locked", "Konto vorübergehend gesperrt – bitte später erneut versuchen"));
+        return Err(ApiError::new(StatusCode::LOCKED, "locked", "Konto vorübergehend gesperrt – bitte später erneut versuchen"));
     }
     if !security::verify_password(password, user.password_hash.clone()).await? {
         login_failed(&state, &user, &client).await?;
         return Err(BAD_CREDENTIALS);
     }
     if user.status != "active" {
-        return Err(ApiError(StatusCode::FORBIDDEN, "inactive", "Konto ist nicht aktiv"));
+        return Err(ApiError::new(StatusCode::FORBIDDEN, "inactive", "Konto ist nicht aktiv"));
     }
     if user.expired {
-        return Err(ApiError(StatusCode::FORBIDDEN, "expired", "Konto ist abgelaufen"));
+        return Err(ApiError::new(StatusCode::FORBIDDEN, "expired", "Konto ist abgelaufen"));
     }
     if user.totp_enabled {
         let token = security::sign(&state.config.jwt_secret, "mfa", &user.id.to_string(), "-", MFA_TTL);
@@ -309,7 +327,7 @@ async fn second_factor(State(state): State<AppState>, client: Client, payload: B
     let code = field(&payload, "code", 20)?;
     let id = security::verify(&state.config.jwt_secret, "mfa", token)
         .and_then(|(user, _)| Uuid::parse_str(&user).ok())
-        .ok_or(ApiError(StatusCode::UNAUTHORIZED, "mfa_expired", "Anmeldung abgelaufen, bitte neu starten"))?;
+        .ok_or(ApiError::new(StatusCode::UNAUTHORIZED, "mfa_expired", "Anmeldung abgelaufen, bitte neu starten"))?;
     let user = sqlx::query(sqlx::AssertSqlSafe(format!("{USER_COLUMNS}id = $1 AND status = 'active'")))
         .bind(id)
         .bind(&state.config.tz)
@@ -318,12 +336,12 @@ async fn second_factor(State(state): State<AppState>, client: Client, payload: B
         .map(User::read)
         .transpose()?
         .filter(|u| u.totp_enabled)
-        .ok_or(ApiError(StatusCode::UNAUTHORIZED, "invalid", "Ungültig"))?;
+        .ok_or(ApiError::new(StatusCode::UNAUTHORIZED, "invalid", "Ungültig"))?;
     if user.expired {
-        return Err(ApiError(StatusCode::FORBIDDEN, "expired", "Konto ist abgelaufen"));
+        return Err(ApiError::new(StatusCode::FORBIDDEN, "expired", "Konto ist abgelaufen"));
     }
     if user.locked {
-        return Err(ApiError(StatusCode::LOCKED, "locked", "Konto vorübergehend gesperrt"));
+        return Err(ApiError::new(StatusCode::LOCKED, "locked", "Konto vorübergehend gesperrt"));
     }
     let secret = user.totp_secret_enc.as_deref().and_then(|s| security::decrypt(&state.config.encryption_key, s));
     if secret.is_none() {
@@ -344,7 +362,7 @@ async fn second_factor(State(state): State<AppState>, client: Client, payload: B
     }
     if !ok {
         login_failed(&state, &user, &client).await?;
-        return Err(ApiError(StatusCode::UNAUTHORIZED, "invalid_code", "Code ungültig"));
+        return Err(ApiError::new(StatusCode::UNAUTHORIZED, "invalid_code", "Code ungültig"));
     }
     let response = start_session(&state, &user, &client).await?;
     audit(&state.pool, &user, &client, "login", Some(json!({ "mfa": true }))).await;
@@ -411,7 +429,15 @@ impl FromRequestParts<AppState> for Auth {
         .fetch_one(&state.pool)
         .await?;
         if !active {
-            return Err(ApiError(StatusCode::UNAUTHORIZED, "session_revoked", "Sitzung beendet"));
+            return Err(ApiError::new(StatusCode::UNAUTHORIZED, "session_revoked", "Sitzung beendet"));
+        }
+        // Im Wartungsmodus darf nur noch die Administration etwas ändern
+        if !matches!(parts.method, Method::GET | Method::HEAD)
+            && settings::flag(&state.pool, "general.maintenance").await?
+            && !permissions_of(&state.pool, user).await?.iter().any(|p| p == "admin:access")
+        {
+            let message = settings::text(&state.pool, "general.maintenance_message", "Wartungsarbeiten – bitte später erneut versuchen.").await?;
+            return Err(ApiError::new(StatusCode::SERVICE_UNAVAILABLE, "maintenance", message));
         }
         Ok(Self { user })
     }
@@ -420,6 +446,17 @@ impl FromRequestParts<AppState> for Auth {
 /// Rollen eines Benutzers: direkt zugewiesen oder über eine Gruppe.
 const ROLE_IDS: &str = "SELECT role_id FROM user_roles WHERE user_id = $1 \
     UNION SELECT gr.role_id FROM group_roles gr JOIN group_members gm ON gm.group_id = gr.group_id WHERE gm.user_id = $1";
+
+/// Rechte eines Benutzers, bei jeder Anfrage frisch: Eine entzogene Rolle wirkt sofort.
+pub async fn permissions_of(pool: &PgPool, user: Uuid) -> sqlx::Result<Vec<String>> {
+    sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT DISTINCT p.key FROM permissions p JOIN role_permissions rp ON rp.permission_id = p.id \
+         WHERE rp.role_id IN ({ROLE_IDS}) ORDER BY 1"
+    )))
+    .bind(user)
+    .fetch_all(pool)
+    .await
+}
 
 async fn me(State(state): State<AppState>, auth: Auth) -> Result<Json<Value>, ApiError> {
     let user: String = sqlx::query_scalar(
@@ -430,13 +467,7 @@ async fn me(State(state): State<AppState>, auth: Auth) -> Result<Json<Value>, Ap
     .bind(auth.user)
     .fetch_one(&state.pool)
     .await?;
-    let permissions: Vec<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
-        "SELECT DISTINCT p.key FROM permissions p JOIN role_permissions rp ON rp.permission_id = p.id \
-         WHERE rp.role_id IN ({ROLE_IDS}) ORDER BY 1"
-    )))
-    .bind(auth.user)
-    .fetch_all(&state.pool)
-    .await?;
+    let permissions = permissions_of(&state.pool, auth.user).await?;
     let roles: Vec<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT name FROM roles WHERE id IN ({ROLE_IDS}) ORDER BY name"
     )))

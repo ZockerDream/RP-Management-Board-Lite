@@ -26,10 +26,11 @@ export function refresh() {
   return refreshing;
 }
 
-async function request(method, path, body) {
+async function request(method, path, body, asFile = false) {
   let r = await send(method, path, body);
   const protectedPath = !path.startsWith('/auth/');
   if (r.status === 401 && protectedPath && (await refresh())) r = await send(method, path, body);
+  if (asFile && r.ok) return r.blob();
   const data = await r.json().catch(() => null);
   if (r.status === 401 && protectedPath) {
     token = null;
@@ -42,4 +43,16 @@ async function request(method, path, body) {
 export const api = {
   get: (path) => request('GET', path),
   post: (path, body = {}) => request('POST', path, body),
+  put: (path, body = {}) => request('PUT', path, body),
+  patch: (path, body = {}) => request('PATCH', path, body),
+  del: (path) => request('DELETE', path),
+  // Datei mit Anmeldung laden: Ein normaler Link hätte kein Token
+  async download(path, filename) {
+    const url = URL.createObjectURL(await request('GET', path, undefined, true));
+    const link = Object.assign(document.createElement('a'), { href: url, download: filename });
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+  },
 };

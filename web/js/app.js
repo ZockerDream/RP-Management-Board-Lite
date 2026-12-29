@@ -1,9 +1,14 @@
+import { PAGES } from './admin.js';
 import { api, refresh, setToken, whenExpired } from './api.js';
+import { closeDialogs, h, toast } from './dom.js';
 
 const $ = (selector, root = document) => root.querySelector(selector);
 const authEl = $('#auth');
 const appEl = $('#app');
 let appName = 'RP-Management-Board';
+let session = null; // angemeldeter Benutzer samt Rechten
+const query = {}; // Suchtexte bleiben beim Seitenwechsel
+let shown = 0;
 
 const store = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* privater Modus */ } };
 const fill = (selector, text) => document.querySelectorAll(selector).forEach((el) => { el.textContent = text; });
@@ -39,10 +44,14 @@ function showForm({ title, lead, fields, submit, extra = '', send }) {
 const input = (name, label, type, autocomplete) =>
   `<label>${label}<input name="${name}" type="${type}" autocomplete="${autocomplete}" required></label>`;
 
-function loginScreen() {
+function loginScreen(lead = 'Melde dich mit deinem Konto an.') {
+  session = null;
+  shown += 1;
+  closeDialogs();
+  $('#view').replaceChildren();
   showForm({
     title: 'Willkommen zurück',
-    lead: 'Melde dich mit deinem Konto an.',
+    lead,
     fields: input('email', 'E-Mail', 'email', 'username') + input('password', 'Passwort', 'password', 'current-password'),
     submit: 'Anmelden',
     send: async (values) => {
@@ -69,22 +78,70 @@ function codeScreen(mfaToken) {
   });
 }
 
-async function showApp() {
-  const { user, permissions, roles } = await api.get('/me');
+const can = (right) => Boolean(session?.permissions.includes(right));
+
+async function loadMe() {
+  session = await api.get('/me');
+  const { user } = session;
   document.documentElement.dataset.accent = user.accent;
   store('bm-accent', user.accent);
   // Die Wahl auf diesem Gerät geht vor; sonst gilt die des Kontos (bei „system“ schon durch theme.js gesetzt)
   if (!localStorage.getItem('bm-theme') && user.theme !== 'system') document.documentElement.dataset.theme = user.theme;
-  fill('[data-name]', user.name);
-  fill('[data-email]', user.email);
   fill('[data-initials]', user.name.split(/\s+/).map((part) => part[0]).slice(0, 2).join('').toUpperCase());
-  fill('[data-roles]', roles.join(', ') || 'keine');
-  fill('[data-rights]', permissions.length);
-  fill('[data-totp]', user.totp_enabled ? 'aktiv' : 'nicht eingerichtet');
+}
+
+function home(view) {
+  const { user, permissions, roles } = session;
+  view.replaceChildren(h('div', { class: 'card glass' },
+    h('h1', {}, `Hallo ${user.name}`),
+    h('p', { class: 'muted' }, `Du bist angemeldet als ${user.email}.`),
+    h('dl', {},
+      h('dt', {}, 'Rollen'), h('dd', {}, roles.join(', ') || 'keine'),
+      h('dt', {}, 'Rechte'), h('dd', {}, String(permissions.length)),
+      h('dt', {}, 'Zwei-Faktor'), h('dd', {}, user.totp_enabled ? 'aktiv' : 'nicht eingerichtet')),
+    h('p', { class: 'muted' }, 'Die weiteren Bereiche folgen Schritt für Schritt.')));
+}
+
+// Adressen wie #/admin/users; die Navigation zeigt nur, was die Rechte erlauben
+async function route() {
+  if (!session) return;
+  const current = ++shown;
+  closeDialogs();
+  const admin = can('admin:access') ? Object.entries(PAGES).filter(([, page]) => can(page.right)) : [];
+  let key = location.hash.replace(/^#\/?/, '');
+  if (key === 'admin') key = admin[0]?.[0] || '';
+  const page = admin.find(([path]) => path === key)?.[1];
+  const link = (path, label, on) => h('a', { href: `#/${path}`, class: on ? 'on' : '', 'aria-current': on ? 'page' : false }, label);
+  $('#nav').replaceChildren(link('', 'Start', !page), ...(admin.length ? [link('admin', 'Administration', Boolean(page))] : []));
+  $('#subnav').replaceChildren(...admin.map(([path, p]) => link(path, p.label, p === page)));
+  $('#subnav').hidden = !page;
+
+  const view = h('div', { class: 'view' });
+  const context = {
+    can, query, me: session.user,
+    reload: route,
+    signedOut: (message) => { setToken(null); loginScreen(message); },
+    refreshMe: async () => { await loadMe(); await route(); },
+  };
+  try {
+    if (page) await page.render(context, view);
+    else home(view);
+  } catch (err) {
+    view.replaceChildren(h('p', { class: 'card glass error' }, err.message));
+  }
+  // Ein inzwischen begonnener Seitenwechsel gewinnt
+  if (current === shown && session) $('#view').replaceChildren(view);
+}
+
+async function showApp() {
+  await loadMe();
+  await route();
   authEl.hidden = true;
   authEl.textContent = '';
   appEl.hidden = false;
 }
+
+window.addEventListener('hashchange', () => route().catch((err) => toast(err.message, true)));
 
 document.addEventListener('click', async (event) => {
   const action = event.target.closest('[data-action]')?.dataset.action;
@@ -102,11 +159,12 @@ document.addEventListener('click', async (event) => {
       return;
     }
     setToken(null);
+    history.replaceState(null, '', '#/');
     loginScreen();
   }
 });
 
-whenExpired(loginScreen);
+whenExpired(() => loginScreen('Deine Sitzung ist abgelaufen. Bitte melde dich neu an.'));
 
 try {
   const config = await api.get('/auth/config');

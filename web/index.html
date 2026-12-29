@@ -22,19 +22,12 @@
       <span class="avatar" data-initials aria-hidden="true"></span>
       <button class="chip" type="button" data-action="logout">Abmelden</button>
     </header>
-    <nav class="pills glass" aria-label="Bereiche"><a class="on" href="#/">Start</a></nav>
-    <main class="card glass">
-      <h1>Hallo <span data-name></span></h1>
-      <p class="muted">Du bist angemeldet als <span data-email></span>.</p>
-      <dl>
-        <dt>Rollen</dt><dd data-roles></dd>
-        <dt>Rechte</dt><dd data-rights></dd>
-        <dt>Zwei-Faktor</dt><dd data-totp></dd>
-      </dl>
-      <p class="muted">Die weiteren Bereiche folgen Schritt für Schritt.</p>
-    </main>
+    <nav class="pills glass" aria-label="Bereiche" id="nav"></nav>
+    <nav class="pills glass sub" aria-label="Seiten" id="subnav" hidden></nav>
+    <main id="view"></main>
   </div>
 
+  <div id="toasts" aria-live="polite"></div>
   <noscript><p class="card">Bitte aktiviere JavaScript.</p></noscript>
   <script type="module" src="js/app.js"></script>
 </body>
