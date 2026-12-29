@@ -3,9 +3,11 @@ mod auth;
 mod config;
 mod import;
 mod migrate_board;
+mod org;
 mod security;
 mod seed;
 mod settings;
+mod teams;
 
 use std::{io::Read, net::SocketAddr, process::ExitCode, time::Duration};
 
@@ -77,7 +79,7 @@ async fn serve() -> anyhow::Result<()> {
     let static_dir = std::env::var("STATIC_DIR").unwrap_or_else(|_| "web".into());
     let app = Router::new()
         .route("/ready", get(ready))
-        .nest("/api", auth::routes().merge(admin::routes()).layer(middleware::from_fn(no_store)))
+        .nest("/api", auth::routes().merge(admin::routes()).merge(teams::routes()).layer(middleware::from_fn(no_store)))
         .fallback_service(ServeDir::new(static_dir).precompressed_br().precompressed_gzip())
         .layer(DefaultBodyLimit::max(64 * 1024))
         .layer(middleware::from_fn(security_headers))

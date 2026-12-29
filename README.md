@@ -1,7 +1,7 @@
 # RP-Management-Board Lite
 
 Schlanke Variante des RP-Management-Boards: Rust (Axum, SQLx) und PostgreSQL 16.
-Stand: Anmeldung im Design V4 (Passwort, 2FA, Sitzungen), Verwaltung von Benutzern, Rollen und Gruppen, Import. Noch keine Oberfläche für die übrigen Daten.
+Stand: Anmeldung im Design V4 (Passwort, 2FA, Sitzungen), Verwaltung von Benutzern, Rollen und Gruppen, Organisationen, Import. Noch keine Oberfläche für die übrigen Daten.
 
 ## Start
 
@@ -37,6 +37,21 @@ Sichtbar für Konten mit der Rolle „Admin“ (auch über eine Gruppe), unter �
 Der letzte aktive Admin ohne Ablaufdatum (mit direkt zugewiesener Rolle) lässt sich nicht sperren, befristen, herabstufen
 oder löschen.
 
+## Organisationen
+
+Sichtbar mit dem Recht `team:read`. Regeln wie im großen Board:
+
+- **Mitglieder** mit Rang und beliebig vielen Gruppen. Hinzugefügt wird per E-Mail ein vorhandenes, aktives Konto.
+- **Ränge und Gruppen** mit Rechten je Funktion (Kein Zugriff bis Verwalten), dazu persönliche Rechte je Mitglied.
+- **Inhaber** dürfen alles. Alle anderen verwalten nur Ränge und Mitglieder unter dem eigenen Rang und vergeben nie
+  mehr, als sie selbst haben. Ohne Mitgliedschaft ist eine Organisation unsichtbar, auch für Admins.
+- Der letzte aktive Inhaber kann nicht austreten, herabgestuft oder gelöscht werden. Wird sein Konto gesperrt oder
+  deaktiviert, hat die Organisation so lange keinen handlungsfähigen Inhaber.
+- Beim Löschen zeigt Lite, was mitgelöscht wird, auch Daten ohne eigene Seite (z. B. nach dem Umzug).
+
+**Noch ohne Wirkung:** Rechte außer „Mitglieder & Ränge“ greifen erst, wenn der jeweilige Bereich gebaut ist.
+**Noch nicht gebaut:** Einladungen an neue E-Mail-Adressen und Benachrichtigungen. Discord ist abgewählt.
+
 ## Umzug aus dem großen Board
 
 Übernimmt alle Daten der Funktionen aus `FUNKTIONEN.md`, mit denselben IDs, Tabellen und Spalten.
@@ -51,7 +66,7 @@ sind sie erst sichtbar, wenn die jeweilige Seite gebaut ist.
    ```
 2. In eine **neue** Lite-Installation, erst prüfen, dann mit `--apply` übernehmen. Der Administrator aus der `.env`
    wird dabei ersetzt (auch wenn du dich mit ihm schon angemeldet hast); danach gilt das Konto aus dem großen Board.
-   Sobald in Lite weitere Konten, Rollen, Gruppen, Personen oder Daten angelegt sind, wird der Umzug abgelehnt
+   Sobald in Lite weitere Konten, Rollen, Gruppen, Organisationen, Personen oder Daten angelegt sind, wird der Umzug abgelehnt
    (auch gelöschte Konten zählen).
    ```sh
    docker compose exec -T api rp-board-lite import board < export/daten.tsv
@@ -97,7 +112,7 @@ Eine Upload-Seite folgt mit der Administration.
 
 ## Messen
 
-`node scripts/messen.mjs rp-board-lite-api:0.4.0` misst den laufenden Stack (startet dabei die App mehrmals neu).
+`node scripts/messen.mjs rp-board-lite-api:0.5.0` misst den laufenden Stack (startet dabei die App mehrmals neu).
 
 Grundgerüst am 2026-12-29 auf demselben Rechner, ohne Komprimierung, 64 gleichzeitige Verbindungen:
 

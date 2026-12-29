@@ -1,6 +1,7 @@
 import { PAGES } from './admin.js';
 import { api, refresh, setToken, whenExpired } from './api.js';
 import { closeDialogs, h, toast } from './dom.js';
+import * as teams from './teams.js';
 
 const $ = (selector, root = document) => root.querySelector(selector);
 const authEl = $('#auth');
@@ -102,23 +103,33 @@ function home(view) {
     h('p', { class: 'muted' }, 'Die weiteren Bereiche folgen Schritt für Schritt.')));
 }
 
-// Adressen wie #/admin/users; die Navigation zeigt nur, was die Rechte erlauben
+// Bereiche mit eigenem Eintrag in der oberen Navigation
+const AREAS = { teams: { label: 'Organisationen', right: 'team:read', render: teams.render } };
+
+// Adressen wie #/admin/users oder #/teams?tab=ranks; die Navigation zeigt nur, was die Rechte erlauben
 async function route() {
   if (!session) return;
   const current = ++shown;
   closeDialogs();
   const admin = can('admin:access') ? Object.entries(PAGES).filter(([, page]) => can(page.right)) : [];
-  let key = location.hash.replace(/^#\/?/, '');
+  const areas = Object.entries(AREAS).filter(([, area]) => can(area.right));
+  let [key, search] = location.hash.replace(/^#\/?/, '').split('?');
   if (key === 'admin') key = admin[0]?.[0] || '';
-  const page = admin.find(([path]) => path === key)?.[1];
+  const sub = admin.find(([path]) => path === key)?.[1];
+  const area = areas.find(([path]) => path === key)?.[1];
+  const page = sub || area;
   const link = (path, label, on) => h('a', { href: `#/${path}`, class: on ? 'on' : '', 'aria-current': on ? 'page' : false }, label);
-  $('#nav').replaceChildren(link('', 'Start', !page), ...(admin.length ? [link('admin', 'Administration', Boolean(page))] : []));
-  $('#subnav').replaceChildren(...admin.map(([path, p]) => link(path, p.label, p === page)));
-  $('#subnav').hidden = !page;
+  $('#nav').replaceChildren(
+    link('', 'Start', !page),
+    ...areas.map(([path, a]) => link(path, a.label, a === area)),
+    ...(admin.length ? [link('admin', 'Administration', Boolean(sub))] : []));
+  $('#subnav').replaceChildren(...admin.map(([path, p]) => link(path, p.label, p === sub)));
+  $('#subnav').hidden = !sub;
 
   const view = h('div', { class: 'view' });
   const context = {
     can, query, me: session.user,
+    params: new URLSearchParams(search),
     reload: route,
     signedOut: (message) => { setToken(null); loginScreen(message); },
     refreshMe: async () => { await loadMe(); await route(); },

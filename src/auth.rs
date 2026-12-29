@@ -195,6 +195,25 @@ impl User {
     }
 }
 
+/// Ein Eintrag im Audit-Log. Ein Fehler dabei bricht die eigentliche Aktion nicht ab.
+pub async fn audit_as(pool: &PgPool, user: Uuid, ip: IpAddr, action: &str, entity: &str, id: Option<Uuid>, details: Option<Value>) {
+    let result = sqlx::query(
+        "INSERT INTO audit_log (user_id, user_name, action, entity, entity_id, ip, details) \
+         SELECT id, name, $2, $3, $4, $5, $6::jsonb FROM users WHERE id = $1",
+    )
+    .bind(user)
+    .bind(action)
+    .bind(entity)
+    .bind(id.map(|i| i.to_string()))
+    .bind(ip.to_string())
+    .bind(details.map(|d| d.to_string()))
+    .execute(pool)
+    .await;
+    if let Err(err) = result {
+        eprintln!("Audit-Log: {err}");
+    }
+}
+
 async fn audit(pool: &PgPool, user: &User, client: &Client, action: &str, details: Option<Value>) {
     let result = sqlx::query(
         "INSERT INTO audit_log (user_id, user_name, action, entity, entity_id, ip, details) \

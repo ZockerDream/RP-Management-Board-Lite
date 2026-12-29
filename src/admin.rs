@@ -17,7 +17,7 @@ use sqlx::{AssertSqlSafe, PgConnection, PgPool};
 use uuid::Uuid;
 
 use crate::{
-    auth::{ApiError, AppState, Auth, Body, Client, body, permissions_of},
+    auth::{ApiError, AppState, Auth, Body, Client, audit_as, body, permissions_of},
     import::valid_email,
     security, seed, settings,
 };
@@ -70,20 +70,7 @@ impl Admin {
     }
 
     async fn audit(&self, pool: &PgPool, action: &str, entity: &str, id: Option<Uuid>) {
-        let result = sqlx::query(
-            "INSERT INTO audit_log (user_id, user_name, action, entity, entity_id, ip) \
-             SELECT id, name, $2, $3, $4, $5 FROM users WHERE id = $1",
-        )
-        .bind(self.user)
-        .bind(action)
-        .bind(entity)
-        .bind(id.map(|i| i.to_string()))
-        .bind(self.ip.to_string())
-        .execute(pool)
-        .await;
-        if let Err(err) = result {
-            eprintln!("Audit-Log: {err}");
-        }
+        audit_as(pool, self.user, self.ip, action, entity, id, None).await;
     }
 }
 
@@ -97,19 +84,19 @@ fn ip_allowed(ip: IpAddr, list: &str) -> bool {
 
 /* ---------- Eingaben ---------- */
 
-fn invalid(message: impl Into<std::borrow::Cow<'static, str>>) -> ApiError {
+pub fn invalid(message: impl Into<std::borrow::Cow<'static, str>>) -> ApiError {
     ApiError::new(StatusCode::BAD_REQUEST, "invalid_request", message)
 }
 
-fn not_found() -> ApiError {
+pub fn not_found() -> ApiError {
     ApiError::new(StatusCode::NOT_FOUND, "not_found", "Nicht gefunden")
 }
 
-fn id_of(text: &str) -> Result<Uuid, ApiError> {
+pub fn id_of(text: &str) -> Result<Uuid, ApiError> {
     Uuid::parse_str(text).map_err(|_| not_found())
 }
 
-fn text(body: &Value, name: &str, label: &'static str, max: usize) -> Result<String, ApiError> {
+pub fn text(body: &Value, name: &str, label: &'static str, max: usize) -> Result<String, ApiError> {
     let value = body.get(name).and_then(Value::as_str).map(str::trim).unwrap_or_default();
     if value.is_empty() || value.chars().count() > max {
         return Err(invalid(format!("{label}: bitte 1 bis {max} Zeichen")));
@@ -117,7 +104,7 @@ fn text(body: &Value, name: &str, label: &'static str, max: usize) -> Result<Str
     Ok(value.to_owned())
 }
 
-fn optional_text(body: &Value, name: &str, label: &'static str, max: usize) -> Result<String, ApiError> {
+pub fn optional_text(body: &Value, name: &str, label: &'static str, max: usize) -> Result<String, ApiError> {
     let value = body.get(name).and_then(Value::as_str).map(str::trim).unwrap_or_default();
     if value.chars().count() > max {
         return Err(invalid(format!("{label}: höchstens {max} Zeichen")));
@@ -133,7 +120,7 @@ fn email_of(body: &Value) -> Result<String, ApiError> {
     Ok(email)
 }
 
-fn ids(body: &Value, name: &str) -> Result<Option<Vec<Uuid>>, ApiError> {
+pub fn ids(body: &Value, name: &str) -> Result<Option<Vec<Uuid>>, ApiError> {
     let Some(list) = body.get(name) else { return Ok(None) };
     let list = list.as_array().ok_or_else(|| invalid("Auswahl ist ungültig"))?;
     let mut out = Vec::new();
@@ -385,6 +372,24 @@ async fn update_user(State(state): State<AppState>, admin: Admin, Path(id): Path
     Ok(Json(json!({ "ok": true })))
 }
 
+/// Organisationen, die ohne dieses Konto keinen aktiven Inhaber mehr hätten. Erst sperren, dann prüfen,
+/// damit nicht gleichzeitig der zweite Inhaber geht.
+async fn sole_owner_of(db: &mut PgConnection, user: Uuid) -> sqlx::Result<Vec<String>> {
+    sqlx::query("SELECT id FROM teams WHERE id IN (SELECT team_id FROM team_members WHERE user_id = $1 AND is_owner) ORDER BY id FOR NO KEY UPDATE")
+        .bind(user)
+        .fetch_all(&mut *db)
+        .await?;
+    sqlx::query_scalar(
+        "SELECT t.name FROM teams t JOIN team_members m ON m.team_id = t.id AND m.user_id = $1 AND m.is_owner \
+         WHERE NOT EXISTS (SELECT 1 FROM team_members o JOIN users u ON u.id = o.user_id \
+           WHERE o.team_id = t.id AND o.is_owner AND o.user_id <> $1 AND u.deleted_at IS NULL AND u.status = 'active') \
+         ORDER BY lower(t.name)",
+    )
+    .bind(user)
+    .fetch_all(db)
+    .await
+}
+
 /// Wie im großen Board: Das Konto wird deaktiviert und unkenntlich gemacht, seine Daten bleiben erhalten.
 async fn delete_user(State(state): State<AppState>, admin: Admin, Path(id): Path<String>) -> Result<Json<Value>, ApiError> {
     admin.need("user:delete")?;
@@ -395,6 +400,13 @@ async fn delete_user(State(state): State<AppState>, admin: Admin, Path(id): Path
     let mut tx = state.pool.begin().await?;
     lock_admins(&mut tx).await?;
     let had_permanent = admins_left(&mut tx, &state.config.tz).await?.1;
+    let orphaned = sole_owner_of(&mut tx, id).await?;
+    if !orphaned.is_empty() {
+        return Err(invalid(format!(
+            "Das Konto ist alleiniger Inhaber von: {}. Zuerst muss dort ein weiterer Inhaber bestimmt werden; bis dahin kannst du das Konto deaktivieren.",
+            orphaned.join(", ")
+        )));
+    }
     let found = sqlx::query(
         "UPDATE users SET deleted_at = now(), status = 'disabled', email = ('deleted-' || id::text || '@invalid')::citext, \
            background_key = NULL WHERE id = $1 AND deleted_at IS NULL",

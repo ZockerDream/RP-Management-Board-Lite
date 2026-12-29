@@ -6,10 +6,11 @@ export function h(tag, props = {}, ...children) {
   for (const [key, value] of Object.entries(props)) {
     if (value === false || value === null || value === undefined) continue;
     if (key.startsWith('on')) el.addEventListener(key.slice(2), value);
-    else if (key === 'value') el.value = value;
-    else el.setAttribute(key, value === true ? '' : value);
+    else if (key !== 'value') el.setAttribute(key, value === true ? '' : value);
   }
   el.append(...children.flat(Infinity).filter((c) => c !== null && c !== undefined && c !== false));
+  // Erst jetzt: Eine Auswahlliste nimmt den Wert nur an, wenn ihre Einträge schon da sind
+  if (props.value !== false && props.value !== null && props.value !== undefined) el.value = props.value;
   return el;
 }
 
@@ -44,6 +45,26 @@ export function hiddenMail(email) {
     },
   }, 'zeigen');
   return h('span', { class: 'mail' }, text, ' ', toggle);
+}
+
+/* ---------- Seitenbausteine ---------- */
+
+export const head = (title, text, ...actions) =>
+  h('div', { class: 'head glass' }, h('div', {}, h('h1', {}, title), h('p', { class: 'muted' }, text)), h('div', { class: 'actions' }, actions));
+export const table = (columns, rows) =>
+  h('div', { class: 'scroll' }, h('table', {}, h('thead', {}, h('tr', {}, columns.map((c) => h('th', {}, c)))), h('tbody', {}, rows)));
+// data-l beschriftet die Zelle, wenn die Tabelle auf dem Handy zu Karten wird
+export const cell = (label, ...content) => h('td', { 'data-l': label }, content);
+
+/** Führt eine Aktion aus, meldet Fehler und lädt die Seite neu. */
+export async function run(context, action, done) {
+  try {
+    await action();
+    if (done) toast(done);
+  } catch (err) {
+    toast(err.message, true);
+  }
+  await context.reload();
 }
 
 /* ---------- Dialoge ---------- */

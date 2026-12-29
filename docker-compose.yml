@@ -24,7 +24,7 @@ services:
       context: .
       dockerfile: Dockerfile
       network: host # sonst hängt der Bau auf manchen Servern (Rocky Linux mit firewalld)
-    image: rp-board-lite-api:${IMAGE_TAG:-0.4.0}
+    image: rp-board-lite-api:${IMAGE_TAG:-0.5.0}
     pull_policy: build
     restart: unless-stopped
     environment:

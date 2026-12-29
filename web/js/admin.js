@@ -1,28 +1,10 @@
 // Administration: Benutzer, Rollen und Gruppen
 import { api } from './api.js';
-import { button, check, choices, confirmDialog, dialog, field, formatDate, formatDateTime, h, hiddenMail, tag, toast } from './dom.js';
+import { button, cell, check, choices, confirmDialog, dialog, field, formatDate, formatDateTime, h, head, hiddenMail, run, table, tag, toast } from './dom.js';
 
 const STATUS = { active: ['Aktiv', 'ok'], locked: ['Gesperrt', 'bad'], disabled: ['Deaktiviert', 'bad'], invited: ['Eingeladen', ''] };
 const ACTIONS = { read: 'Lesen', create: 'Anlegen', update: 'Ändern', delete: 'Löschen', export: 'Exportieren', assign: 'Ausgeben' };
 const numberOrNull = (input) => (input.value === '' ? null : Number(input.value));
-
-const head = (title, text, ...actions) =>
-  h('div', { class: 'head glass' }, h('div', {}, h('h1', {}, title), h('p', { class: 'muted' }, text)), h('div', { class: 'actions' }, actions));
-const table = (columns, rows) =>
-  h('div', { class: 'scroll' }, h('table', {}, h('thead', {}, h('tr', {}, columns.map((c) => h('th', {}, c)))), h('tbody', {}, rows)));
-// data-l beschriftet die Zelle, wenn die Tabelle auf dem Handy zu Karten wird
-const cell = (label, ...content) => h('td', { 'data-l': label }, content);
-
-/** Führt eine Aktion aus, meldet Fehler und lädt die Seite neu. */
-async function run(context, action, done) {
-  try {
-    await action();
-    if (done) toast(done);
-  } catch (err) {
-    toast(err.message, true);
-  }
-  await context.reload();
-}
 
 /* ---------- Benutzer ---------- */
 

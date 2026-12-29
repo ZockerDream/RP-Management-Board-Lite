@@ -7,13 +7,14 @@
 - Umzug: `scripts/export-board.sh` und `src/migrate_board.rs`; neue Tabellen dort an beiden Stellen eintragen. CSV-Listen: `src/import.rs`. Nie ohne Login als Web-Endpunkt anbieten.
 - **Startdaten und Umzug:** Beim Start entstehen Rechte, Systemrollen und der Admin aus der `.env` (`src/seed.rs`). Der Umzug ersetzt genau diese Startdaten (`migrate_board.rs`: `BOOTSTRAP`, `ONLY_BOOTSTRAP`). Sobald Lite weitere Daten selbst anlegen kann, diese Prüfung mitdenken. Einstellungs-Vorgaben stehen im Code, nicht in `settings`.
 - Anmeldung: `src/auth.rs` (Adressen wie im großen Board), `src/security.rs`. Geschützte Adressen nehmen den Parameter `Auth`. Administration: `src/admin.rs`, Parameter `Admin` (prüft „admin:access“ und IP-Liste), das Einzelrecht mit `admin.need(..)`.
-- Oberfläche: `web/js/app.js` (Router), Seiten z. B. in `web/js/admin.js` (`PAGES`), Bausteine in `web/js/dom.js` (`h()` statt `innerHTML` für Benutzerdaten). Keine `style`-Attribute, die CSP verbietet sie.
+- Organisationen: `src/teams.rs`, Funktionen und Stufen in `src/org.rs`. Jede Änderung beginnt mit `enter()` (sperrt die Organisation, lädt die handelnde Person in derselben Transaktion). Neue Bereiche prüfen Rechte mit der DB-Funktion `team_level()`.
+- Oberfläche: `web/js/app.js` (Router, `AREAS`), Seiten z. B. in `web/js/teams.js` und `web/js/admin.js` (`PAGES`), Bausteine in `web/js/dom.js` (`h()` statt `innerHTML` für Benutzerdaten). Keine `style`-Attribute, die CSP verbietet sie.
 - Testkonten nur in Wegwerf-Stacks anlegen, nie auf 8089: Sonst wird der Umzug abgelehnt.
 - Passwörter sind Argon2id-Hashes des großen Boards; `totp_secret_enc` und `door_pin_enc` brauchen dessen `ENCRYPTION_KEY` (Format in `apps/api/src/security.js`).
 - Port 8089, Compose-Projekt `rp-board-lite`. Nie `budget-manager` verwenden (Volumes des großen Boards).
 - Commit und Push nur auf Anweisung. Hauptbranch ist `develop`.
 - `.env` wird nie committet.
-- Funktionsumfang: `FUNKTIONEN.md` (vom Auftraggeber abgehakt). Login, Design V4, Benutzer, Rollen und Gruppen stehen; als Nächstes: Organisationen.
+- Funktionsumfang: `FUNKTIONEN.md` (vom Auftraggeber abgehakt). Login, Design V4, Benutzer, Rollen, Gruppen und Organisationen stehen; als Nächstes: Finanzen und Dashboard.
 
 ## Modellwahl
 
