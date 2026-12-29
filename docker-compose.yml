@@ -1,0 +1,54 @@
+# Eigener Projektname: nie „budget-manager“, sonst teilt sich Lite die Volumes mit dem großen Board.
+name: rp-board-lite
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${DB_USER:-boardlite}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD fehlt in .env}
+      POSTGRES_DB: ${DB_NAME:-boardlite}
+      TZ: ${TZ:-Europe/Berlin}
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    networks: [backend]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+      network: host # sonst hängt npm ci auf manchen Servern (Rocky Linux mit firewalld)
+    image: rp-board-lite-api:${IMAGE_TAG:-0.1.0}
+    pull_policy: build
+    restart: unless-stopped
+    environment:
+      TZ: ${TZ:-Europe/Berlin}
+      DATABASE_URL: postgres://${DB_USER:-boardlite}:${DB_PASSWORD}@db:5432/${DB_NAME:-boardlite}
+    ports:
+      - "${HTTP_PORT:-8089}:3000"
+    networks: [backend, public]
+    depends_on:
+      db: { condition: service_healthy }
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+networks:
+  backend:
+    internal: true
+  public:
+
+volumes:
+  db_data:
