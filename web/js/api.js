@@ -8,9 +8,10 @@ export const whenExpired = (fn) => { onExpired = fn; };
 
 const send = (method, path, body) => {
   const headers = {};
+  const file = body instanceof Blob;
   if (token) headers.authorization = `Bearer ${token}`;
-  if (body !== undefined) headers['content-type'] = 'application/json';
-  return fetch(`/api${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), credentials: 'same-origin', cache: 'no-store' });
+  if (body !== undefined) headers['content-type'] = file ? 'application/octet-stream' : 'application/json';
+  return fetch(`/api${path}`, { method, headers, body: body === undefined || file ? body : JSON.stringify(body), credentials: 'same-origin', cache: 'no-store' });
 };
 
 // Die Sperre gilt über alle Tabs: Jedes Erneuern tauscht das Cookie aus, gleichzeitige Versuche würden scheitern
@@ -46,6 +47,7 @@ export const api = {
   put: (path, body = {}) => request('PUT', path, body),
   patch: (path, body = {}) => request('PATCH', path, body),
   del: (path) => request('DELETE', path),
+  upload: (path, file) => request('POST', path, file),
   // Datei mit Anmeldung laden: Ein normaler Link hätte kein Token
   async download(path, filename) {
     const url = URL.createObjectURL(await request('GET', path, undefined, true));

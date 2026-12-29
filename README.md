@@ -1,7 +1,7 @@
 # RP-Management-Board Lite
 
 Schlanke Variante des RP-Management-Boards: Rust (Axum, SQLx) und PostgreSQL 16.
-Stand: Anmeldung im Design V4 (Passwort, 2FA, Sitzungen), Verwaltung von Benutzern, Rollen und Gruppen, Organisationen, Import. Noch keine Oberfläche für die übrigen Daten.
+Stand: Anmeldung im Design V4 (Passwort, 2FA, Sitzungen), Verwaltung von Benutzern, Rollen und Gruppen, Organisationen, Finanzen, Dashboard, Import. Noch keine Oberfläche für die übrigen Daten.
 
 ## Start
 
@@ -49,8 +49,22 @@ Sichtbar mit dem Recht `team:read`. Regeln wie im großen Board:
   deaktiviert, hat die Organisation so lange keinen handlungsfähigen Inhaber.
 - Beim Löschen zeigt Lite, was mitgelöscht wird, auch Daten ohne eigene Seite (z. B. nach dem Umzug).
 
-**Noch ohne Wirkung:** Rechte außer „Mitglieder & Ränge“ greifen erst, wenn der jeweilige Bereich gebaut ist.
+**Noch ohne Wirkung:** Rechte außer „Mitglieder & Ränge“ und „Konten & Buchungen“ greifen erst, wenn der jeweilige Bereich
+gebaut ist.
 **Noch nicht gebaut:** Einladungen an neue E-Mail-Adressen und Benachrichtigungen. Discord ist abgewählt.
+
+## Finanzen und Dashboard
+
+- **Konten:** persönlich oder einer Organisation zugeordnet, mit eigenen Kategorien. Archivierte Konten lassen sich
+  nicht bebuchen. Beim Löschen verschwinden auch Buchungen, Belege und Daueraufträge des Kontos.
+- **Transaktionen:** Suche, Filter, CSV-Export, je Buchung bis zu 10 Belege (PDF, PNG, JPEG, höchstens 10 MB).
+- **Zinsen** je Konto und **Daueraufträge** (auch mit anderen geteilt, erst nach deren Zustimmung). Die App prüft beim
+  Start und danach alle 15 Minuten; nach einer Pause oder dem Umzug holt sie Fälliges selbst nach, nichts doppelt.
+- **Dashboard:** Kennzahlen, Cashflow, Kategorien, Prognose, Konten und letzte Buchungen. Module lassen sich
+  verschieben, verbreitern und ausblenden. Währungen werden nie zusammengerechnet, sondern einzeln ausgewählt.
+- **Nicht in Lite:** Budgets (Limits), Sparziele, Umbuchungen, Screenshot-Buchungen, Berichte, Rechnungen, Kasse,
+  Gehaltslauf. „Objektkosten“ aus dem großen Board werden angezeigt, aber nicht gebucht.
+- Es gibt noch keine Benachrichtigungen: Anfragen zum Teilen stehen auf der Seite „Daueraufträge“.
 
 ## Umzug aus dem großen Board
 
@@ -112,7 +126,7 @@ Eine Upload-Seite folgt mit der Administration.
 
 ## Messen
 
-`node scripts/messen.mjs rp-board-lite-api:0.5.0` misst den laufenden Stack (startet dabei die App mehrmals neu).
+`node scripts/messen.mjs rp-board-lite-api:0.6.0` misst den laufenden Stack (startet dabei die App mehrmals neu).
 
 Grundgerüst am 2026-12-29 auf demselben Rechner, ohne Komprimierung, 64 gleichzeitige Verbindungen:
 

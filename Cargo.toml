@@ -1,6 +1,6 @@
 [package]
 name = "rp-board-lite"
-version = "0.5.0"
+version = "0.6.0"
 edition = "2024"
 
 [dependencies]
@@ -19,7 +19,7 @@ sha1 = "0.11.0"
 sha2 = "0.11.3"
 sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "postgres", "migrate", "macros", "uuid", "json"] }
 tar = "0.4.47"
-tokio = { version = "1.55.1", features = ["rt-multi-thread", "macros", "net", "signal", "time", "io-util"] }
+tokio = { version = "1.55.1", features = ["rt-multi-thread", "macros", "net", "signal", "time", "io-util", "fs"] }
 tower-http = { version = "0.7.1", features = ["fs"] }
 uuid = "1.30.0"
 

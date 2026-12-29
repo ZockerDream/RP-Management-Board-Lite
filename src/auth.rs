@@ -481,7 +481,7 @@ async fn me(State(state): State<AppState>, auth: Auth) -> Result<Json<Value>, Ap
     let user: String = sqlx::query_scalar(
         "SELECT jsonb_build_object('id', id, 'email', email::text, 'name', name, 'locale', locale, 'currency', currency, \
            'timezone', timezone, 'week_start', week_start, 'theme', theme, 'accent', accent, \
-           'totp_enabled', totp_enabled, 'last_login_at', last_login_at)::text FROM users WHERE id = $1",
+           'totp_enabled', totp_enabled, 'last_login_at', last_login_at, 'dashboard', ui_prefs->'dashboard')::text FROM users WHERE id = $1",
     )
     .bind(auth.user)
     .fetch_one(&state.pool)

@@ -455,7 +455,7 @@ async fn revoke_sessions(State(state): State<AppState>, admin: Admin, Path(id): 
 }
 
 /// Zelle für Excel und Co.: in Anführungszeichen, und nichts, was als Formel ausgeführt würde.
-fn csv_cell(value: &str) -> String {
+pub fn csv_cell(value: &str) -> String {
     let guard = if value.starts_with(['=', '+', '-', '@', '\t', '\r']) { "'" } else { "" };
     format!("\"{guard}{}\"", value.replace('"', "\"\""))
 }

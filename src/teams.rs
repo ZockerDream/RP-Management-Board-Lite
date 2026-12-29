@@ -20,7 +20,7 @@ use uuid::Uuid;
 use crate::{
     admin::{id_of, ids, invalid, not_found, optional_text, text},
     auth::{ApiError, AppState, Auth, Body, Client, audit_as, body, permissions_of},
-    org,
+    finance, org,
 };
 
 type Answer = Result<Json<Value>, ApiError>;
@@ -46,10 +46,10 @@ pub fn routes() -> Router<AppState> {
 /* ---------- Zugriff ---------- */
 
 /// Angemeldete Person mit ihren appweiten Rechten.
-struct Who {
-    user: Uuid,
+pub struct Who {
+    pub user: Uuid,
     rights: Vec<String>,
-    ip: IpAddr,
+    pub ip: IpAddr,
 }
 
 impl FromRequestParts<AppState> for Who {
@@ -64,7 +64,7 @@ impl FromRequestParts<AppState> for Who {
 }
 
 impl Who {
-    fn need(&self, right: &str) -> Result<(), ApiError> {
+    pub fn need(&self, right: &str) -> Result<(), ApiError> {
         if self.rights.iter().any(|r| r == right) { Ok(()) } else { Err(forbidden("Keine Berechtigung")) }
     }
 
@@ -73,7 +73,7 @@ impl Who {
     }
 }
 
-fn forbidden(message: impl Into<std::borrow::Cow<'static, str>>) -> ApiError {
+pub fn forbidden(message: impl Into<std::borrow::Cow<'static, str>>) -> ApiError {
     ApiError::new(StatusCode::FORBIDDEN, "forbidden", message)
 }
 
@@ -378,8 +378,12 @@ async fn delete_team(State(state): State<AppState>, who: Who, Path(id): Path<Str
     who.need("team:delete")?;
     let (mut tx, actor) = enter(&state, id_of(&id)?, who.user).await?;
     actor.need_owner()?;
+    let budgets: Vec<Uuid> =
+        sqlx::query_scalar("SELECT id FROM budgets WHERE team_id = $1 FOR UPDATE").bind(actor.team).fetch_all(&mut *tx).await?;
+    let files = finance::release_accounts(&mut tx, &budgets).await?;
     let name: String = sqlx::query_scalar("DELETE FROM teams WHERE id = $1 RETURNING name").bind(actor.team).fetch_one(&mut *tx).await?;
     tx.commit().await?;
+    finance::remove_files(&files).await;
     who.audit(&state, "team.deleted", actor.team, json!({ "name": name })).await;
     ok()
 }

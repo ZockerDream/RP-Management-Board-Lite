@@ -1,6 +1,8 @@
 import { PAGES } from './admin.js';
 import { api, refresh, setToken, whenExpired } from './api.js';
+import * as dashboard from './dashboard.js';
 import { closeDialogs, h, toast } from './dom.js';
+import { renderAccounts, renderRecurring, renderTransactions } from './finance.js';
 import * as teams from './teams.js';
 
 const $ = (selector, root = document) => root.querySelector(selector);
@@ -104,7 +106,12 @@ function home(view) {
 }
 
 // Bereiche mit eigenem Eintrag in der oberen Navigation
-const AREAS = { teams: { label: 'Organisationen', right: 'team:read', render: teams.render } };
+const AREAS = {
+  budgets: { label: 'Konten', right: 'budget:read', render: renderAccounts },
+  transactions: { label: 'Transaktionen', right: 'transaction:read', render: renderTransactions },
+  recurring: { label: 'Daueraufträge', right: 'recurring:read', render: renderRecurring },
+  teams: { label: 'Organisationen', right: 'team:read', render: teams.render },
+};
 
 // Adressen wie #/admin/users oder #/teams?tab=ranks; die Navigation zeigt nur, was die Rechte erlauben
 async function route() {
@@ -120,7 +127,7 @@ async function route() {
   const page = sub || area;
   const link = (path, label, on) => h('a', { href: `#/${path}`, class: on ? 'on' : '', 'aria-current': on ? 'page' : false }, label);
   $('#nav').replaceChildren(
-    link('', 'Start', !page),
+    link('', can('budget:read') ? 'Dashboard' : 'Start', !page),
     ...areas.map(([path, a]) => link(path, a.label, a === area)),
     ...(admin.length ? [link('admin', 'Administration', Boolean(sub))] : []));
   $('#subnav').replaceChildren(...admin.map(([path, p]) => link(path, p.label, p === sub)));
@@ -136,6 +143,7 @@ async function route() {
   };
   try {
     if (page) await page.render(context, view);
+    else if (can('budget:read')) await dashboard.render(context, view);
     else home(view);
   } catch (err) {
     view.replaceChildren(h('p', { class: 'card glass error' }, err.message));

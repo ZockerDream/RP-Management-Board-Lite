@@ -144,6 +144,73 @@ legend { padding: 0 6px; font-size: 13px; font-weight: 600; }
 .toast { padding: 11px 15px; border-radius: var(--radius-sm); background: var(--solid); border: 1px solid var(--border); box-shadow: var(--shadow); }
 .toast.bad { color: var(--bad); }
 
+/* ---------- Finanzen ---------- */
+.in { color: var(--ok); }
+.out { color: var(--bad); }
+.balance { font-size: 27px; font-weight: 650; letter-spacing: -.02em; }
+.subline { display: block; color: var(--muted); }
+.chips { display: flex; flex-wrap: wrap; }
+a.chip { display: inline-flex; align-items: center; text-decoration: none; }
+.filters { grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); gap: 12px; margin: 0; padding: 18px 26px; align-items: end; }
+.filters input, .filters select { min-width: 0; }
+.filters .actions { grid-column: 1 / -1; }
+input[type="color"] { width: 80px; height: 44px; padding: 4px; }
+input[type="file"] { font-size: 13px; }
+svg.dot { width: 10px; height: 10px; flex: none; vertical-align: baseline; }
+.foot > .muted { align-self: center; margin: 0; }
+
+/* ---------- Dashboard ---------- */
+.seg { display: flex; padding: 3px; gap: 2px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--border); }
+.seg button { font: inherit; font-size: 13px; padding: 7px 12px; border: 0; border-radius: 999px; background: none; color: var(--muted); cursor: pointer; }
+.seg button.on { background: var(--primary); color: var(--on-primary); }
+.actions > select { width: auto; max-width: 100%; margin: 0; padding: 8px 12px; border-radius: 999px; }
+.dash-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 18px; align-items: stretch; }
+.dash-grid > p { grid-column: 1 / -1; }
+.dash-mod { grid-column: span 12; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.dash-mod > .card { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-content: start; }
+.dash-mod[data-span="4"] { grid-column: span 4; }
+.dash-mod[data-span="6"] { grid-column: span 6; }
+.dash-mod[data-span="8"] { grid-column: span 8; }
+.editing .dash-mod { cursor: grab; }
+.editing .dash-mod.drop-before { box-shadow: -5px 0 0 var(--primary); }
+.editing .dash-mod.drop-after { box-shadow: 5px 0 0 var(--primary); }
+.tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 10px; border-radius: var(--radius-sm); background: var(--solid); border: 1px solid var(--border); }
+.tools b { margin-right: auto; font-size: 13px; }
+.tools .chip { height: 34px; padding: 0 12px; font-size: 13px; }
+.tools select { width: auto; margin: 0; padding: 5px 8px; font-size: 13px; }
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr)); gap: 18px; }
+.kpi { display: grid; gap: 4px; padding: 20px 22px; }
+.kpi > * { margin: 0; }
+.kpi b { font-size: 24px; letter-spacing: -.02em; overflow-wrap: anywhere; }
+.chart { margin: 0; }
+.chart svg { display: block; width: 100%; height: auto; }
+.chart .gridline { stroke: var(--border); }
+.axis { fill: var(--muted); font-size: 11px; }
+.chart rect.in { fill: var(--ok); }
+.chart rect.out { fill: var(--bad); }
+.legend { display: flex; gap: 16px; font-size: 13px; margin-top: 8px; }
+.legend span::before { content: "●"; margin-right: 5px; }
+.donut { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 16px; }
+.donut > svg { width: 160px; height: 160px; }
+.donut .sum { fill: var(--text); font-size: 19px; font-weight: 700; }
+.donut ul { flex: 1 1 160px; list-style: none; padding: 0; font-size: 14px; }
+.donut li { display: flex; align-items: center; gap: 8px; }
+.donut li span { flex: 1; overflow-wrap: anywhere; }
+.weeks { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); gap: 22px; }
+h3 { font-size: 14px; }
+table.numbers { font-size: 13px; }
+@media (max-width: 900px) {
+  .dash-mod[data-span] { grid-column: span 12; }
+}
+@media (max-width: 700px) {
+  table.numbers { display: table; }
+  table.numbers tbody { display: table-row-group; }
+  table.numbers tr { display: table-row; }
+  table.numbers td, table.numbers th { display: table-cell; padding: 6px 4px; border-bottom: 1px solid var(--border); }
+  .filters { padding: 16px; }
+}
+.numbers td + td, .numbers th + th { text-align: right; }
+
 /* Auf dem Handy wird jede Tabellenzeile zu einem Block mit Beschriftungen */
 @media (max-width: 700px) {
   thead { display: none; }

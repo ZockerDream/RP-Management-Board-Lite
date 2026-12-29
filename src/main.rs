@@ -1,7 +1,10 @@
 mod admin;
 mod auth;
+mod calc;
 mod config;
+mod finance;
 mod import;
+mod jobs;
 mod migrate_board;
 mod org;
 mod security;
@@ -76,14 +79,15 @@ async fn serve() -> anyhow::Result<()> {
     let config = config::Config::from_env()?;
     let pool = database().await?;
     seed::run(&pool, config::Admin::from_env()).await?;
+    jobs::spawn(pool.clone(), config.tz.clone());
     let static_dir = std::env::var("STATIC_DIR").unwrap_or_else(|_| "web".into());
     let app = Router::new()
         .route("/ready", get(ready))
-        .nest("/api", auth::routes().merge(admin::routes()).merge(teams::routes()).layer(middleware::from_fn(no_store)))
+        .nest("/api", auth::routes().merge(admin::routes()).merge(teams::routes()).merge(finance::routes()).layer(middleware::from_fn(no_store)))
         .fallback_service(ServeDir::new(static_dir).precompressed_br().precompressed_gzip())
         .layer(DefaultBodyLimit::max(64 * 1024))
         .layer(middleware::from_fn(security_headers))
-        .with_state(AppState::new(pool, config));
+        .with_state(AppState::new(pool.clone(), config));
     // Ohne TCP_NODELAY warten kleine Antworten rund 40 ms (Nagle-Algorithmus)
     let listener = TcpListener::bind(("0.0.0.0", PORT)).await?.tap_io(|stream| {
         let _ = stream.set_nodelay(true);
