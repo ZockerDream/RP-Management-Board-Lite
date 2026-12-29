@@ -1,9 +1,22 @@
+mod auth;
+mod config;
 mod import;
 mod migrate_board;
+mod security;
+mod seed;
+mod settings;
 
-use std::{io::Read, process::ExitCode, time::Duration};
+use std::{io::Read, net::SocketAddr, process::ExitCode, time::Duration};
 
-use axum::{Json, Router, extract::State, http::StatusCode, routing::get, serve::ListenerExt};
+use axum::{
+    Json, Router,
+    extract::{DefaultBodyLimit, Request, State},
+    http::{HeaderName, HeaderValue, StatusCode, header},
+    middleware::{self, Next},
+    response::Response,
+    routing::get,
+    serve::ListenerExt,
+};
 use serde_json::{Value, json};
 use sqlx::{PgPool, postgres::PgPoolOptions};
 use tokio::{
@@ -12,6 +25,8 @@ use tokio::{
     signal::unix::{SignalKind, signal},
 };
 use tower_http::services::ServeDir;
+
+use crate::auth::AppState;
 
 const PORT: u16 = 3000;
 
@@ -55,12 +70,17 @@ async fn database() -> anyhow::Result<PgPool> {
 }
 
 async fn serve() -> anyhow::Result<()> {
+    let config = config::Config::from_env()?;
     let pool = database().await?;
+    seed::run(&pool, config::Admin::from_env()).await?;
     let static_dir = std::env::var("STATIC_DIR").unwrap_or_else(|_| "web".into());
     let app = Router::new()
         .route("/ready", get(ready))
+        .nest("/api", auth::routes().layer(middleware::from_fn(no_store)))
         .fallback_service(ServeDir::new(static_dir).precompressed_br().precompressed_gzip())
-        .with_state(pool);
+        .layer(DefaultBodyLimit::max(64 * 1024))
+        .layer(middleware::from_fn(security_headers))
+        .with_state(AppState::new(pool, config));
     // Ohne TCP_NODELAY warten kleine Antworten rund 40 ms (Nagle-Algorithmus)
     let listener = TcpListener::bind(("0.0.0.0", PORT)).await?.tap_io(|stream| {
         let _ = stream.set_nodelay(true);
@@ -68,7 +88,7 @@ async fn serve() -> anyhow::Result<()> {
     println!("RP-Management-Board Lite läuft auf Port {PORT}");
     let mut term = signal(SignalKind::terminate())?;
     let mut int = signal(SignalKind::interrupt())?;
-    axum::serve(listener, app)
+    axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>())
         .with_graceful_shutdown(async move {
             tokio::select! { _ = term.recv() => {}, _ = int.recv() => {} }
         })
@@ -76,8 +96,36 @@ async fn serve() -> anyhow::Result<()> {
     Ok(())
 }
 
-async fn ready(State(pool): State<PgPool>) -> (StatusCode, Json<Value>) {
-    match sqlx::query("SELECT 1").execute(&pool).await {
+/// Nur eigene Dateien, keine Skripte oder Stile im HTML, nicht einbettbar.
+async fn security_headers(request: Request, next: Next) -> Response {
+    let mut response = next.run(request).await;
+    let headers = response.headers_mut();
+    for (name, value) in [
+        (
+            header::CONTENT_SECURITY_POLICY,
+            "default-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
+        ),
+        (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+        (header::X_FRAME_OPTIONS, "DENY"),
+        (header::REFERRER_POLICY, "strict-origin-when-cross-origin"),
+        (HeaderName::from_static("permissions-policy"), "camera=(), microphone=(), geolocation=()"),
+    ] {
+        headers.insert(name, HeaderValue::from_static(value));
+    }
+    // Seiten und Skripte vor jeder Nutzung nachfragen, sonst mischt der Browser nach einem Update Alt und Neu
+    headers.entry(header::CACHE_CONTROL).or_insert(HeaderValue::from_static("no-cache"));
+    response
+}
+
+/// Antworten der API nie zwischenspeichern, weder im Browser noch in einem Proxy davor.
+async fn no_store(request: Request, next: Next) -> Response {
+    let mut response = next.run(request).await;
+    response.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    response
+}
+
+async fn ready(State(state): State<AppState>) -> (StatusCode, Json<Value>) {
+    match sqlx::query("SELECT 1").execute(&state.pool).await {
         Ok(_) => (StatusCode::OK, Json(json!({ "status": "ok" }))),
         Err(err) => {
             eprintln!("Datenbank nicht erreichbar: {err}");

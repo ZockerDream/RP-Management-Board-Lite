@@ -1,24 +1,27 @@
 [package]
 name = "rp-board-lite"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2024"
 
 [dependencies]
+aes-gcm = "0.11.1"
 anyhow = "1.0.105"
+argon2 = "0.6"
 axum = "0.8.9"
+base64 = "0.23.1"
 chrono = "0.4.46"
 csv = "1.4.0"
 encoding_rs = "0.8.44"
+getrandom = "0.4.4"
+hmac = "0.13.0"
 serde_json = "1.0.157"
+sha1 = "0.11.0"
 sha2 = "0.11.3"
 sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "postgres", "migrate", "macros", "uuid", "json"] }
 tar = "0.4.47"
 tokio = { version = "1.55.1", features = ["rt-multi-thread", "macros", "net", "signal", "time", "io-util"] }
 tower-http = { version = "0.7.1", features = ["fs"] }
 uuid = "1.30.0"
-
-[dev-dependencies]
-argon2 = "0.6.0"
 
 [profile.release]
 lto = true

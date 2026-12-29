@@ -12,6 +12,17 @@ use anyhow::{Context, bail};
 use sha2::{Digest, Sha256};
 use sqlx::{AssertSqlSafe, PgPool};
 
+/// Diese Tabellen füllt Lite schon selbst (Startdaten aus `seed.rs`, Anmeldungen im Audit-Log).
+const BOOTSTRAP: &[&str] =
+    &["users", "permissions", "roles", "role_permissions", "user_roles", "people", "audit_log"];
+
+/// Wahr, solange höchstens der Administrator aus der `.env`, seine Person und die Systemrollen existieren.
+const ONLY_BOOTSTRAP: &str = "SELECT (SELECT count(*) FROM users) <= 1 \
+    AND NOT EXISTS (SELECT 1 FROM users u WHERE NOT EXISTS \
+        (SELECT 1 FROM user_roles ur JOIN roles r ON r.id = ur.role_id WHERE ur.user_id = u.id AND r.name = 'Admin')) \
+    AND NOT EXISTS (SELECT 1 FROM people WHERE user_id IS NULL) \
+    AND NOT EXISTS (SELECT 1 FROM roles WHERE NOT is_system OR name NOT IN ('Admin', 'User'))";
+
 /// Reihenfolge ist wichtig: Verweise zeigen immer auf weiter oben Stehendes (wie in export-board.sh).
 const TABLES: &[&str] = &[
     "users", "permissions", "roles", "role_permissions", "user_roles", "groups", "group_members", "group_roles",
@@ -35,13 +46,21 @@ pub async fn database(pool: &PgPool, text: &str, apply: bool) -> anyhow::Result<
     }
 
     let mut tx = pool.begin().await?;
-    for table in TABLES {
+    for table in TABLES.iter().filter(|t| !BOOTSTRAP.contains(t)) {
         let filled: bool = sqlx::query_scalar(AssertSqlSafe(format!("SELECT EXISTS (SELECT 1 FROM {table})")))
             .fetch_one(&mut *tx)
             .await?;
         if filled {
             bail!("Die Lite-Datenbank ist nicht leer (Tabelle „{table}“). Der Umzug geht nur in eine leere Datenbank.");
         }
+    }
+    if !sqlx::query_scalar::<_, bool>(ONLY_BOOTSTRAP).fetch_one(&mut *tx).await? {
+        bail!("Die Lite-Datenbank enthält schon eigene Konten, Personen oder Rollen. Der Umzug geht nur in eine neue Installation.");
+    }
+    // Startdaten ersetzen: innerhalb der Transaktion, bei Prüfung oder Fehler bleibt alles wie es war
+    let replaced: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM users)").fetch_one(&mut *tx).await?;
+    for table in ["audit_log", "sessions", "people", "users", "role_permissions", "roles", "permissions"] {
+        sqlx::query(AssertSqlSafe(format!("DELETE FROM {table}"))).execute(&mut *tx).await?;
     }
     // Die Trigger würden zu jedem Konto eine zweite Person anlegen; die Personen kommen aus dem Export
     sqlx::query("ALTER TABLE users DISABLE TRIGGER USER").execute(&mut *tx).await?;
@@ -101,6 +120,8 @@ pub async fn database(pool: &PgPool, text: &str, apply: bool) -> anyhow::Result<
         .execute(&mut *tx)
         .await?;
     }
+    // Systemrollen auf den Stand dieser Version bringen
+    crate::seed::roles(&mut tx).await?;
     if apply {
         tx.commit().await?;
     } else {
@@ -114,6 +135,9 @@ pub async fn database(pool: &PgPool, text: &str, apply: bool) -> anyhow::Result<
         }
     }
     writeln!(report, "Zusammen {} Datensätze.", counts.iter().sum::<usize>())?;
+    if replaced {
+        writeln!(report, "Der Administrator aus der .env wird dabei ersetzt: Anmelden mit dem Konto aus dem großen Board.")?;
+    }
     if omitted != "{}" {
         writeln!(report, "Bleibt im großen Board (abgewählte Funktionen): {omitted}")?;
     }

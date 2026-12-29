@@ -1,3 +1,95 @@
-:root { color-scheme: light dark; font-family: system-ui, sans-serif; }
-body { margin: 0; }
-main { max-width: 40rem; margin: 4rem auto; padding: 0 1rem; }
+/* Design V4 „Modern Glass“: Glasflächen über einer Landschaft, Navigation oben. Farben wie im großen Board. */
+
+:root {
+  --blur: 22px; --radius: 20px; --radius-sm: 12px;
+  font-family: Inter, system-ui, "Segoe UI", Roboto, sans-serif;
+}
+[data-theme="dark"] {
+  --bg: #0c0c12; --surface: rgb(16 16 28 / .52); --surface-2: rgb(255 255 255 / .07); --border: rgb(255 255 255 / .13);
+  --text: #f4f4f8; --muted: #c3c3d2; --hi: rgb(255 255 255 / .09); --solid: #16161f; --on-image: #f4f4f8; --bad: #f87171;
+  --shadow: 0 24px 48px -24px rgb(0 0 0 / .6); --on-primary: #0b0b12; color-scheme: dark;
+}
+[data-theme="light"] {
+  --bg: #eef0f4; --surface: rgb(255 255 255 / .74); --surface-2: rgb(20 20 40 / .05); --border: rgb(255 255 255 / .7);
+  --text: #14141a; --muted: #4a4a57; --hi: rgb(255 255 255 / .8); --solid: #fff; --on-image: #fff; --bad: #b91c1c;
+  --shadow: 0 24px 48px -24px rgb(20 20 50 / .35); --on-primary: #fff; color-scheme: light;
+}
+[data-theme="light"] { --primary: var(--accent-l); }
+[data-theme="dark"] { --primary: var(--accent-d); }
+[data-accent="indigo"] { --accent-l: #4f46e5; --accent-d: #818cf8; }
+[data-accent="emerald"] { --accent-l: #059669; --accent-d: #34d399; }
+[data-accent="rose"] { --accent-l: #e11d48; --accent-d: #fb7185; }
+[data-accent="amber"] { --accent-l: #d97706; --accent-d: #fbbf24; }
+[data-accent="ocean"] { --accent-l: #0284c7; --accent-d: #38bdf8; }
+[data-accent="mono"] { --accent-l: #18181b; --accent-d: #f4f4f5; }
+
+* { box-sizing: border-box; margin: 0; }
+[hidden] { display: none !important; }
+body { min-height: 100vh; background: var(--bg); color: var(--text); line-height: 1.5; }
+a { color: var(--primary); }
+h1 { font-size: 25px; font-weight: 650; letter-spacing: -.025em; }
+.muted { color: var(--muted); margin-top: 6px; }
+
+/* ---------- Hintergrund ---------- */
+#bg { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; background: linear-gradient(180deg, #1b1640 0%, #5b2a86 52%, #f08a4b 80%); }
+#bg i { position: absolute; inset: 0; display: block; }
+#bg .sun {
+  inset: auto; left: 69%; top: 55%; width: 46vmin; height: 46vmin; transform: translate(-50%, -50%); border-radius: 50%;
+  background: radial-gradient(circle, #ffd29a 0 16%, rgb(255 210 154 / .45) 26%, transparent 68%);
+}
+#bg .m1 { background: #3a2559; clip-path: polygon(0 64%, 12.5% 55%, 22% 59.5%, 36% 48%, 48.5% 58%, 60% 51%, 72% 59.5%, 85% 49%, 100% 58.5%, 100% 100%, 0 100%); }
+#bg .m2 { background: #24173d; clip-path: polygon(0 72.5%, 10% 65.5%, 21% 70.5%, 33% 62.5%, 44.5% 69.5%, 57% 64%, 69.5% 72.5%, 82% 65%, 100% 72%, 100% 100%, 0 100%); }
+#bg .m3 { background: #120c22; clip-path: polygon(0 82%, 15% 76.5%, 29% 83%, 43% 77.5%, 60% 84.5%, 75% 78%, 89% 83.5%, 100% 79.5%, 100% 100%, 0 100%); }
+
+/* ---------- Glas ---------- */
+.glass, .card {
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+  -webkit-backdrop-filter: blur(var(--blur)) saturate(160%); backdrop-filter: blur(var(--blur)) saturate(160%);
+  box-shadow: inset 0 1px 0 var(--hi), var(--shadow);
+}
+.card { padding: 26px; }
+
+/* ---------- Anmeldung ---------- */
+.auth { min-height: 100vh; display: grid; place-items: center; padding: 24px; }
+.auth > .card { width: min(100%, 440px); padding: 36px; }
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 650; color: inherit; text-decoration: none; }
+.auth .brand { font-size: 14px; margin-bottom: 30px; }
+form { display: grid; gap: 16px; margin-top: 26px; }
+label { font-size: 13px; }
+input {
+  display: block; width: 100%; margin-top: 7px; padding: 11px 13px; font: inherit; font-size: 16px; color: var(--text);
+  background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius-sm);
+}
+input:focus-visible, button:focus-visible, a:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.primary, .chip { font: inherit; cursor: pointer; border-radius: 999px; }
+.primary { padding: 11px 16px; font-weight: 600; border: 0; background: var(--primary); color: var(--on-primary); }
+.primary:disabled { opacity: .6; cursor: wait; }
+.error { padding: 10px 12px; border-radius: var(--radius-sm); color: var(--bad); background: color-mix(in srgb, var(--bad) 13%, transparent); }
+.below { margin-top: 14px; }
+
+/* ---------- Gerüst mit Navigation oben ---------- */
+.shell { max-width: 1100px; margin: 0 auto; padding: 16px clamp(16px, 3vw, 32px) 48px; display: grid; gap: 18px; }
+.topbar { display: flex; align-items: center; gap: 10px; }
+.topbar .brand { margin-right: auto; min-width: 0; color: var(--on-image); text-shadow: 0 1px 12px rgb(0 0 0 / .45); }
+.topbar .brand span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chip { height: 44px; padding: 0 16px; color: var(--text); background: var(--surface-2); border: 1px solid var(--border); white-space: nowrap; }
+.topbar .chip {
+  background: var(--surface); box-shadow: inset 0 1px 0 var(--hi);
+  -webkit-backdrop-filter: blur(var(--blur)) saturate(160%); backdrop-filter: blur(var(--blur)) saturate(160%);
+}
+.avatar { width: 44px; height: 44px; flex: none; display: grid; place-items: center; border-radius: 50%; background: var(--primary); color: var(--on-primary); font-size: 13px; font-weight: 650; }
+.pills { justify-self: start; display: flex; gap: 4px; padding: 4px; border-radius: 999px; }
+.pills a { padding: 9px 18px; border-radius: 999px; text-decoration: none; color: var(--muted); font-weight: 550; }
+.pills a.on { background: var(--primary); color: var(--on-primary); }
+dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 18px; margin: 22px 0; }
+dt { color: var(--muted); }
+dd { overflow-wrap: anywhere; }
+
+@media (max-width: 560px) {
+  .auth { padding: 16px; }
+  .auth > .card { padding: 26px 22px; }
+  .topbar .brand span, .avatar { display: none; }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .glass, .card { -webkit-backdrop-filter: none; backdrop-filter: none; background: color-mix(in srgb, var(--solid) 94%, transparent); }
+}

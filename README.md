@@ -1,16 +1,28 @@
 # RP-Management-Board Lite
 
 Schlanke Variante des RP-Management-Boards: Rust (Axum, SQLx) und PostgreSQL 16.
-Stand: Grundgerüst mit Startseite, Statusprüfung und Import. Noch kein Login und keine Oberfläche für die Daten.
+Stand: Anmeldung im Design V4 (Passwort, 2FA, Sitzungen), Rollen aus dem großen Board und Import. Noch keine Oberfläche für die Daten.
 
 ## Start
 
 ```sh
-cp .env.example .env   # DB_PASSWORD eintragen
+cp .env.example .env   # DB_PASSWORD, JWT_SECRET, ENCRYPTION_KEY und ADMIN_* eintragen
 docker compose up -d --build
 ```
 
 Danach: <http://localhost:8089> (Status: `/ready`)
+
+## Anmeldung
+
+- Gibt es noch keinen Admin, legt der Start ihn aus `ADMIN_EMAIL`, `ADMIN_PASSWORD` und `ADMIN_NAME` an.
+- Regeln wie im großen Board: 5 Fehlversuche sperren das Konto 15 Minuten, höchstens 10 Versuche je Minute und
+  Adresse, Sitzung 14 Tage, abgelaufene und deaktivierte Konten kommen nicht hinein.
+- 2FA aus dem großen Board funktioniert (Authenticator-App und Wiederherstellungscodes), wenn `ENCRYPTION_KEY`
+  derselbe ist.
+- Von außen nur über HTTPS betreiben und `APP_URL=https://…` setzen. Hinter einem Reverse-Proxy zusätzlich
+  `TRUST_PROXY=true`, sonst teilen sich alle das Anmelde-Limit.
+- **Noch nicht gebaut:** 2FA einrichten, Passwort vergessen, Einladungen, Registrierung, Profil. Auch „2FA ist
+  Pflicht“ aus dem großen Board wird deshalb noch nicht erzwungen.
 
 ## Umzug aus dem großen Board
 
@@ -24,14 +36,16 @@ sind sie erst sichtbar, wenn die jeweilige Seite gebaut ist.
    ```sh
    sh scripts/export-board.sh export
    ```
-2. In die **leere** Lite-Datenbank, erst prüfen, dann mit `--apply` übernehmen:
+2. In eine **neue** Lite-Installation, erst prüfen, dann mit `--apply` übernehmen. Der Administrator aus der `.env`
+   wird dabei ersetzt (auch wenn du dich mit ihm schon angemeldet hast); danach gilt das Konto aus dem großen Board.
+   Sobald in Lite weitere Konten, Personen oder Daten angelegt sind, wird der Umzug abgelehnt.
    ```sh
    docker compose exec -T api rp-board-lite import board < export/daten.tsv
    docker compose exec -T api rp-board-lite import board --apply < export/daten.tsv
    docker compose exec -T api rp-board-lite import dateien --apply < export/dateien.tar
    ```
 3. `ENCRYPTION_KEY` aus der `.env` des großen Boards in die `.env` von Lite übernehmen, sonst lassen sich
-   2FA-Geheimnisse und Tür-PINs später nicht entschlüsseln.
+   2FA-Geheimnisse und Tür-PINs nicht entschlüsseln. Danach `docker compose up -d`.
 4. Den Ordner `export/` löschen: Er enthält Passwort-Hashes und medizinische Angaben.
 
 Die Datenbank wird ganz oder gar nicht übernommen; ein Fehler in einer Zeile bricht alles ab.
@@ -54,13 +68,13 @@ docker compose exec -T api rp-board-lite import personen --apply < personen.csv 
 
 `personen` (CSV aus den Personenakten) legt an bzw. ändert über die ID; ohne ID werden vorhandene Namen
 übersprungen. `benutzer` (CSV aus dem User-Management) legt Konten **ohne Passwort** an.
-Vor einem Umzug nicht benutzen: Der Umzug braucht eine leere Datenbank.
+Vor einem Umzug nicht benutzen: Der Umzug braucht eine neue Installation.
 
-Eine Upload-Seite folgt mit dem Login.
+Eine Upload-Seite folgt mit der Administration.
 
 ## Messen
 
-`node scripts/messen.mjs rp-board-lite-api:0.2.0` misst den laufenden Stack (startet dabei die App mehrmals neu).
+`node scripts/messen.mjs rp-board-lite-api:0.3.0` misst den laufenden Stack (startet dabei die App mehrmals neu).
 
 Grundgerüst am 2026-12-29 auf demselben Rechner, ohne Komprimierung, 64 gleichzeitige Verbindungen:
 
