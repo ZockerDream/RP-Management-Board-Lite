@@ -3,9 +3,13 @@
 .env.*
 !.env.example
 
-# Node
-node_modules/
-npm-debug.log*
+# Rust und Importdateien
+target/
+*.csv
+*-export.json
+export/
+*.tsv
+*.tar
 
 # Laufzeitdaten
 data/

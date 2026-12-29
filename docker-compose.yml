@@ -22,9 +22,9 @@ services:
   api:
     build:
       context: .
-      dockerfile: apps/api/Dockerfile
-      network: host # sonst hängt npm ci auf manchen Servern (Rocky Linux mit firewalld)
-    image: rp-board-lite-api:${IMAGE_TAG:-0.1.0}
+      dockerfile: Dockerfile
+      network: host # sonst hängt der Bau auf manchen Servern (Rocky Linux mit firewalld)
+    image: rp-board-lite-api:${IMAGE_TAG:-0.2.0}
     pull_policy: build
     restart: unless-stopped
     environment:
@@ -35,12 +35,14 @@ services:
     networks: [backend, public]
     depends_on:
       db: { condition: service_healthy }
+    volumes:
+      - uploads:/data/uploads
     read_only: true
     tmpfs: [/tmp]
     security_opt: ["no-new-privileges:true"]
     cap_drop: [ALL]
     healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      test: ["CMD", "rp-board-lite", "healthcheck"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -52,3 +54,4 @@ networks:
 
 volumes:
   db_data:
+  uploads:
